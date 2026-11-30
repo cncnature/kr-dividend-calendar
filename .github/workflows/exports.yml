@@ -35,9 +35,11 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install korean_lunar_calendar
-      - name: 관련 종목 영업이익률 (DART)
+      - name: 관련 종목 영업이익률·수주 공시 (DART)
         if: github.event.inputs.job != 'backtest' && github.event.inputs.probe == ''
-        run: python scripts/update_margins.py
+        run: |
+          python scripts/update_margins.py
+          python scripts/update_contracts.py
       - name: 월간 갱신
         if: github.event.inputs.job != 'backtest'
         run: python scripts/update_exports.py
@@ -51,7 +53,7 @@ jobs:
           cp data/exports.json site/exports.json 2>/dev/null || true
           git config user.name "dividend-bot"
           git config user.email "bot@users.noreply.github.com"
-          for f in data/exports.json site/exports.json data/margins.json data/exports_history.json data/backtest_exports.json data/backtest_exports.md; do
+          for f in data/exports.json site/exports.json data/margins.json data/contracts.json data/exports_history.json data/backtest_exports.json data/backtest_exports.md; do
             [ -f "$f" ] && git add "$f"
           done
           if git diff --cached --quiet; then echo "변경 없음"; else

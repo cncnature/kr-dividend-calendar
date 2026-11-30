@@ -196,6 +196,18 @@ def main():
         r["opm_avg"] = round(sum(opms) / len(opms), 1) if opms else None
         r["opm_chg_avg"] = round(sum(chgs) / len(chgs), 1) if chgs else None
 
+    # 수주 모멘텀 결합: 관련 종목 공급계약 공시(최근 12개월) 합계/매출, 장기(다음 해 이후) 비중
+    cp = os.path.join(ROOT, "data", "contracts.json")
+    contracts = json.load(open(cp, encoding="utf-8")) if os.path.exists(cp) else {}
+    for r in rows:
+        cs = {c: contracts[c] for c in r["stocks"] if c in contracts}
+        tot = sum(v["contract_12m"] for v in cs.values())
+        sal = sum(v["sales"] or 0 for v in cs.values())
+        lng = sum(v["contract_12m"] * (v["long_share"] or 0) / 100 for v in cs.values())
+        r["contract_ratio"] = round(tot / sal * 100, 1) if sal else None
+        r["contract_long_share"] = round(lng / tot * 100) if tot else None
+        r["stocks_contract"] = {c: {"n": v["n"], "amt": v["contract_12m"], "ratio_pct": v["ratio_pct"], "long_share": v["long_share"], "export_share": v["export_share"]} for c, v in cs.items()}
+
     def rank_avg(rows, keys):
         ranks = {id(r): [] for r in rows}
         for k in keys:
@@ -205,7 +217,7 @@ def main():
                 ranks[id(r)].append((i + 0.5) / len(valid))  # 0=최상
         return {rid: (sum(v) / len(v) if v else None) for rid, v in ranks.items()}
 
-    sc = rank_avg(rows, ["yoy", "unit_price_yoy", "opm_avg", "opm_chg_avg"])
+    sc = rank_avg(rows, ["yoy", "unit_price_yoy", "opm_avg", "opm_chg_avg", "contract_ratio"])
     for r in rows:
         v = sc[id(r)]
         r["score"] = None if v is None else round((1 - v) * 100)  # 100=최상
@@ -225,12 +237,14 @@ def main():
     tok, chat = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
     if tok and chat and latest and latest != prev_latest:
         from notify_telegram import send
-        L = [f"<b>📦 {latest} 품목별 수출 종합 순위</b> (관세청 주요 {len(countries)}개국 합산 · 수출 증가율·수출단가·관련사 영업이익률·마진 개선 순위 평균)"]
+        L = [f"<b>📦 {latest} 품목별 수출 종합 순위</b> (관세청 주요 {len(countries)}개국 합산 · 수출 증가율·수출단가·관련사 영업이익률·마진 개선·수주공시 순위 평균)"]
         f = lambda v, fmt="{:+.1f}%": "–" if v is None else fmt.format(v)
         for r in rows:
             st_ = f" · {r['streak_up']}개월 연속↑" if r["streak_up"] >= 3 else ""
-            L.append(f"{r['rank']}. <b>{r['name']}</b> 점수 {r['score'] if r['score'] is not None else '–'} | 수출 {r['latest_usd']/1e8:,.0f}억$ 전년비 <b>{f(r['yoy'])}</b>{st_} | 단가 {f(r['unit_price_yoy'])} | OPM {f(r['opm_avg'], '{:.1f}%')} ({f(r['opm_chg_avg'], '{:+.1f}p')})\n   {', '.join(f'{n} {m['opm']:.1f}%' if (m := r['stocks_margin'].get(c)) else n for c, n in r['stocks'].items())}")
-        L.append("단가 = 달러/kg 전년비(가격 전가력). OPM = 최신 분기 영업이익률, 괄호는 전년동기 대비 %p. 수출·마진 지표는 업황 참고용이며 종합 점수는 백테스트로 검증되지 않았음.")
+            lt = f" · 장기 {r['contract_long_share']}%" if r.get("contract_long_share") is not None else ""
+            names = ", ".join(f"{n} {r['stocks_margin'][c]['opm']:.1f}%" if c in r["stocks_margin"] else n for c, n in r["stocks"].items())
+            L.append(f"{r['rank']}. <b>{r['name']}</b> 점수 {r['score'] if r['score'] is not None else '–'} | 수출 {r['latest_usd']/1e8:,.0f}억$ 전년비 <b>{f(r['yoy'])}</b>{st_} | 단가 {f(r['unit_price_yoy'])} | OPM {f(r['opm_avg'], '{:.1f}%')} ({f(r['opm_chg_avg'], '{:+.1f}p')}) | 수주공시 {f(r['contract_ratio'], '매출대비 {:.0f}%')}{lt}\n   {names}")
+        L.append("단가 = 달러/kg 전년비(가격 전가력). OPM = 최신 분기 영업이익률, 괄호는 전년동기 대비 %p. 수주공시 = 최근 12개월 단일판매·공급계약 공시 합계/최근 매출(장기 = 종료일이 다음 해 이후인 비중). 미공시 LTA·언론 추정치는 반영하지 않음. 종합 점수는 백테스트로 검증되지 않았음.")
         msg = "\n".join(L)
         for chunk in [msg[i:i + 3900] for i in range(0, len(msg), 3900)]:
             send(chunk)
