@@ -12,6 +12,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import re
 import sys
 import time
 import urllib.parse
@@ -80,6 +81,10 @@ def main():
     print("조회 창:", wins, "국가:", len(countries), "품목:", len(items), flush=True)
 
     if os.environ.get("EXPORT_PROBE"):
+        q = dict(serviceKey=KEY, strtYymm="202609", endYymm="202610", hsSgn="8507", cntyCd="US")
+        with urllib.request.urlopen(URL + urllib.parse.urlencode(q), timeout=30) as r:
+            raw = r.read().decode("utf-8", "ignore")
+        print("RAW 8507/US:", re.sub(r"\s+", " ", raw)[:3000])
         for c in ("", "ALL", "00", "ZZ"):
             try:
                 r = fetch("8542", c, wins[-1][0], wins[-1][1])
