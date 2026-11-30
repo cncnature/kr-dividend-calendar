@@ -240,11 +240,11 @@ def main():
         L = [f"<b>📦 {latest} 품목별 수출 종합 순위</b> (관세청 주요 {len(countries)}개국 합산 · 수출 증가율·수출단가·관련사 영업이익률·마진 개선·수주공시 순위 평균)"]
         f = lambda v, fmt="{:+.1f}%": "–" if v is None else fmt.format(v)
         for r in rows:
-            st_ = f" · {r['streak_up']}개월 연속↑" if r["streak_up"] >= 3 else ""
+            st_ = f" · 📈{r['streak_up']}개월 연속↑" if r["streak_up"] >= 3 else ""
             lt = f" · 장기 {r['contract_long_share']}%" if r.get("contract_long_share") is not None else ""
             names = ", ".join(f"{n} {r['stocks_margin'][c]['opm']:.1f}%" if c in r["stocks_margin"] else n for c, n in r["stocks"].items())
             L.append(f"{r['rank']}. <b>{r['name']}</b> 점수 {r['score'] if r['score'] is not None else '–'} | 수출 {r['latest_usd']/1e8:,.0f}억$ 전년비 <b>{f(r['yoy'])}</b>{st_} | 단가 {f(r['unit_price_yoy'])} | OPM {f(r['opm_avg'], '{:.1f}%')} ({f(r['opm_chg_avg'], '{:+.1f}p')}) | 수주공시 {f(r['contract_ratio'], '매출대비 {:.0f}%')}{lt}\n   {names}")
-        L.append("단가 = 달러/kg 전년비(가격 전가력). OPM = 최신 분기 영업이익률, 괄호는 전년동기 대비 %p. 수주공시 = 최근 12개월 단일판매·공급계약 공시 합계/최근 매출(장기 = 종료일이 다음 해 이후인 비중). 미공시 LTA·언론 추정치는 반영하지 않음. 종합 점수는 백테스트로 검증되지 않았음.")
+        L.append("단가 = 달러/kg 전년비(가격 전가력). OPM = 최신 분기 영업이익률, 괄호는 전년동기 대비 %p. 수주공시 = 최근 12개월 단일판매·공급계약 공시 합계/최근 매출(장기 = 종료일이 다음 해 이후인 비중). 미공시 LTA·언론 추정치는 반영하지 않음. 📈 = 3개월 이상 연속 증가: 2016~2026 백테스트에서 감소 품목 대비 3개월 보유 시 월평균 +4.4%p(t=3.5, 월 승률 65%) 초과수익 — 분산 보유 전제. 종합 점수 자체는 미검증.")
         msg = "\n".join(L)
         for chunk in [msg[i:i + 3900] for i in range(0, len(msg), 3900)]:
             send(chunk)

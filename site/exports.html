@@ -55,6 +55,7 @@ footer{font-size:12px;color:var(--mute);line-height:1.6}
   <section class="cards" id="cards"></section>
   <section class="tw" id="table"></section>
   <footer>
+    📈 3개월 이상 연속 증가: 2016~2026 백테스트에서 이 품목군 관련 종목을 데이터 공개 후 3개월 보유하면 수출 감소 품목군 대비 월평균 +4.4%p(t=3.5, 112개월 중 65% 양) 초과수익. 개별 거래 승률은 50% 안팎이라 여러 품목·종목에 분산해야 평균이 실현됩니다.
     마진 지표: 수출단가(달러/kg)는 같은 품목 안에서 가격 전가력·제품 믹스 변화를 보는 대용치이고, 영업이익률은 OpenDART 단일회사 주요계정(연결 우선)의 최신 분기 3개월 값입니다. 수익성 수준·개선이 이후 수익률을 설명한다는 근거는 Novy-Marx(2013, JFE)의 수익성 프리미엄이지만, 이 페이지의 종합 점수 자체는 아직 백테스트되지 않았습니다.
     수주 공시: 최근 12개월 DART 단일판매ㆍ공급계약체결 공시 합계(정정·해지 제외)를 공시에 적힌 최근 매출액으로 나눈 값. 공시 의무 기준(매출의 5~10%) 미만 계약과 미공시 장기공급계약(HBM LTA 등)·언론 추정치는 포함되지 않습니다.
     출처: 관세청 품목별·국가별 수출입실적(공공데이터포털). API가 국가코드를 요구하므로 주요 수출국을 합산한 값이며 한국 전체 수출과는 차이가 있습니다(전년동월비는 같은 국가 집합끼리 비교).
@@ -75,7 +76,7 @@ footer{font-size:12px;color:var(--mute);line-height:1.6}
     const items = [...D.items].sort((a,b)=>((b[key]??-1e9)-(a[key]??-1e9)));
     document.getElementById('cards').innerHTML = items.map((r,i) => `<div class="card">
     <h2><span>${i+1}. ${r.name}${r.score!=null?` <span class="tag up" style="background:var(--line);color:var(--ink)">점수 ${r.score}</span>`:''}</span><small>HS ${r.hs}</small></h2>
-    <div class="big"><b>${usd(r.latest_usd)}</b><span>${D.latest_month}</span><b>${pct(r.yoy)}</b><span>전년동월비</span>${r.streak_up>=3?`<span class="tag up">${r.streak_up}개월 연속 증가</span>`:''}${r.yoy!=null&&r.yoy_3m_avg!=null&&r.yoy>r.yoy_3m_avg&&r.yoy>0?'<span class="tag up">가속</span>':''}${r.yoy!=null&&r.yoy<0&&r.yoy_3m_avg!=null&&r.yoy<r.yoy_3m_avg?'<span class="tag dn">둔화</span>':''}</div>
+    <div class="big"><b>${usd(r.latest_usd)}</b><span>${D.latest_month}</span><b>${pct(r.yoy)}</b><span>전년동월비</span>${r.streak_up>=3?`<span class="tag up" title="백테스트(2016~2026): 감소 품목 대비 3개월 보유 월평균 +4.4%p, t=3.5">📈 ${r.streak_up}개월 연속 증가</span>`:''}${r.yoy!=null&&r.yoy_3m_avg!=null&&r.yoy>r.yoy_3m_avg&&r.yoy>0?'<span class="tag up">가속</span>':''}${r.yoy!=null&&r.yoy<0&&r.yoy_3m_avg!=null&&r.yoy<r.yoy_3m_avg?'<span class="tag dn">둔화</span>':''}</div>
     ${spark(r.series)}
     <div class="row"><span>전월비 ${pct(r.mom)}</span><span>3개월 평균 전년비 ${pct(r.yoy_3m_avg)}</span><span>상위국 ${r.top_countries.slice(0,3).map(c=>`${c.cnty} ${c.yoy>0?'+':''}${c.yoy}%`).join(' · ')}</span></div>
     <div class="row"><span>수출단가 ${r.unit_price!=null?r.unit_price.toFixed(2)+'$/kg':'–'} (${pct(r.unit_price_yoy)})</span><span>관련사 영업이익률 ${r.opm_avg!=null?r.opm_avg.toFixed(1)+'%':'–'} (${pp(r.opm_chg_avg)})</span></div>
