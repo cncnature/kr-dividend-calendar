@@ -97,7 +97,7 @@ def main():
     prev = json.load(open(OUT, encoding="utf-8")) if os.path.exists(OUT) else {}
     prev_latest = prev.get("latest_month")
 
-    jobs = [(it["hs"], c, b, e) for it in items for c in countries for b, e in wins]
+    jobs = [(it["hs"], c, b, e) for it in items for c in countries + it.get("countries_extra", []) for b, e in wins]
     results: dict[tuple, dict] = {}
     errors = 0
 
@@ -175,7 +175,7 @@ def main():
         up = {m: s[m] / w[m] for m in s if w.get(m)}
         price_yoy = yoy(up, latest) if latest in up else None
         rows.append({
-            "hs": it["hs"], "name": it["name"], "stocks": it["stocks"],
+            "hs": it["hs"], "name": it["name"], "stocks": it["stocks"], "n_countries": len(countries) + len(it.get("countries_extra", [])),
             "unit_price": round(up[latest], 3) if latest in up else None,
             "unit_price_yoy": None if price_yoy is None else round(price_yoy, 1),
             "latest_usd": round(s[latest]), "yoy": None if yoy(s, latest) is None else round(yoy(s, latest), 1),
@@ -226,7 +226,7 @@ def main():
         r["rank"] = i + 1
 
     out = {"generated_at": dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).isoformat(timespec="minutes"),
-           "latest_month": latest, "countries": countries, "source": "관세청 품목별 국가별 수출입실적(공공데이터포털), 주요 수출국 합산",
+           "latest_month": latest, "countries": countries, "source": "관세청 품목별 국가별 수출입실적(공공데이터포털), 주요 수출국 합산(품목별 추가국 포함)",
            "items": rows}
     json.dump(out, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print("최신월", latest, "품목", len(rows), flush=True)

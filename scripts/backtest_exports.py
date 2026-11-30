@@ -59,7 +59,7 @@ def load_history(items, countries) -> dict[str, dict[str, float]]:
     cache = json.load(open(HIST, encoding="utf-8")) if os.path.exists(HIST) else {}
     wins = windows(FROM)
     cur_win = wins[-1]  # 진행 중인 창은 항상 다시 조회
-    jobs = [(it["hs"], c, b, e) for it in items for c in countries for b, e in wins
+    jobs = [(it["hs"], c, b, e) for it in items for c in countries + it.get("countries_extra", []) for b, e in wins
             if f"{it['hs']}|{c}|{b}" not in cache or (b, e) == cur_win]
     log(f"창 {len(wins)}개, 요청 {len(jobs)}건 (캐시 {len(cache)}건)")
 
@@ -82,9 +82,12 @@ def load_history(items, countries) -> dict[str, dict[str, float]]:
                 json.dump(cache, open(HIST, "w"))
     json.dump(cache, open(HIST, "w"))
     log(f"오류 {err}건")
+    allowed = {it["hs"]: set(countries + it.get("countries_extra", [])) for it in items}
     series: dict[str, dict[str, float]] = {}
     for k, r in cache.items():
-        hs = k.split("|")[0]
+        hs, cn = k.split("|")[0], k.split("|")[1]
+        if cn not in allowed.get(hs, set()):
+            continue
         s = series.setdefault(hs, {})
         for m, v in r.items():
             s[m] = s.get(m, 0) + v
