@@ -67,8 +67,8 @@ def margin(rows: list[dict], fs: str) -> dict | None:
             g["op"] = r
     if "sales" not in g or "op" not in g:
         return None
-    s, o = _num(g["sales"].get("thstrm_amt")), _num(g["op"].get("thstrm_amt"))
-    sp, op_ = _num(g["sales"].get("frmtrm_amt")), _num(g["op"].get("frmtrm_amt"))
+    s, o = _num(g["sales"].get("thstrm_amount")), _num(g["op"].get("thstrm_amount"))
+    sp, op_ = _num(g["sales"].get("frmtrm_amount")), _num(g["op"].get("frmtrm_amount"))
     if not s or o is None:
         return None
     opm = o / s * 100
@@ -96,7 +96,7 @@ def latest_margin(corp_code: str) -> dict | None:
         global _dbg2
         if _dbg2 < 2:
             _dbg2 += 1
-            print(f"  샘플 {corp_code} {y} {code}: " + " | ".join(f"{r.get('fs_div')}/{r.get('sj_div')}/{r.get('account_nm')}={r.get('thstrm_amt')}" for r in rows[:14]), flush=True)
+            print(f"  샘플 {corp_code} {y} {code}: " + " | ".join(f"{r.get('fs_div')}/{r.get('sj_div')}/{r.get('account_nm')}={r.get("thstrm_amount")}" for r in rows[:14]), flush=True)
         for fs in ("CFS", "OFS"):
             m = margin(rows, fs)
             if m:
