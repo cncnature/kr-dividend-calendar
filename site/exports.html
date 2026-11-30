@@ -43,9 +43,18 @@ footer{font-size:12px;color:var(--mute);line-height:1.6}
 <div class="wrap">
   <header><h1>품목별 수출 추세</h1><span class="sub" id="gen"></span><a href="./">← 배당 캘린더</a></header>
   <p class="sub" id="intro"></p>
+  <div class="sub" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">정렬:
+    <select id="sort" style="font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)">
+      <option value="score">종합 점수 (수출 증가율·수출단가·영업이익률·마진 개선 순위 평균)</option>
+      <option value="yoy">수출 전년동월비</option>
+      <option value="unit_price_yoy">수출단가(달러/kg) 전년동월비</option>
+      <option value="opm_avg">관련 종목 영업이익률 (최신 분기)</option>
+      <option value="opm_chg_avg">영업이익률 개선폭 (전년동기 대비 %p)</option>
+    </select></div>
   <section class="cards" id="cards"></section>
   <section class="tw" id="table"></section>
   <footer>
+    마진 지표: 수출단가(달러/kg)는 같은 품목 안에서 가격 전가력·제품 믹스 변화를 보는 대용치이고, 영업이익률은 OpenDART 단일회사 주요계정(연결 우선)의 최신 분기 3개월 값입니다. 수익성 수준·개선이 이후 수익률을 설명한다는 근거는 Novy-Marx(2013, JFE)의 수익성 프리미엄이지만, 이 페이지의 종합 점수 자체는 아직 백테스트되지 않았습니다.
     출처: 관세청 품목별·국가별 수출입실적(공공데이터포털). API가 국가코드를 요구하므로 주요 수출국을 합산한 값이며 한국 전체 수출과는 차이가 있습니다(전년동월비는 같은 국가 집합끼리 비교).
     전월분이 매월 15일 전후에 반영됩니다. 관련 종목은 해당 품목 수출 비중이 큰 대표 상장사일 뿐, 수출 증가가 주가 상승을 보장하지 않습니다(시장이 먼저 반영하는 경우가 많음).
   </footer>
@@ -56,17 +65,27 @@ footer{font-size:12px;color:var(--mute);line-height:1.6}
   const pct = v => v==null?'–':`<span class="${v<0?'neg':'pos'}">${v>0?'+':''}${v.toFixed(1)}%</span>`;
   const usd = v => (v/1e8).toLocaleString('ko-KR',{maximumFractionDigits:1})+'억$';
   document.getElementById('gen').textContent = `최신 ${D.latest_month} · 갱신 ${D.generated_at.slice(0,16).replace('T',' ')}`;
-  document.getElementById('intro').textContent = `주요 ${D.countries.length}개국 합산 월별 수출금액. 카드는 전년동월비 순, 선은 최근 24개월 추이.`;
-  const spark = s => { const ks=Object.keys(s).slice(-24); const v=ks.map(k=>s[k]); const mn=Math.min(...v), mx=Math.max(...v); const W=300,H=56;
-    const pts=v.map((x,i)=>`${(i/(v.length-1))*W},${H-4-((x-mn)/((mx-mn)||1))*(H-8)}`).join(' ');
-    const last12=v.length-12; return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline fill="none" stroke="var(--mute)" stroke-width="1.5" points="${pts}"/><line x1="${(Math.max(0,last12)/(v.length-1))*W}" y1="0" x2="${(Math.max(0,last12)/(v.length-1))*W}" y2="${H}" stroke="var(--line)" stroke-dasharray="3 3"/></svg>`; };
-  document.getElementById('cards').innerHTML = D.items.map(r => `<div class="card">
-    <h2><span>${r.name}</span><small>HS ${r.hs}</small></h2>
+  document.getElementById('intro').textContent = `주요 ${D.countries.length}개국 합산 월별 수출금액. 선은 최근 24개월 추이. 종합 점수(0~100)는 네 지표의 순위 평균이며 백테스트로 검증된 신호가 아닙니다.`;
+  const pp = v => v==null?'–':`<span class="${v<0?'neg':'pos'}">${v>0?'+':''}${v.toFixed(1)}%p</span>`;
+  const sortSel = document.getElementById('sort');
+  function renderCards(){
+    const key = sortSel.value;
+    const items = [...D.items].sort((a,b)=>((b[key]??-1e9)-(a[key]??-1e9)));
+    document.getElementById('cards').innerHTML = items.map((r,i) => `<div class="card">
+    <h2><span>${i+1}. ${r.name}${r.score!=null?` <span class="tag up" style="background:var(--line);color:var(--ink)">점수 ${r.score}</span>`:''}</span><small>HS ${r.hs}</small></h2>
     <div class="big"><b>${usd(r.latest_usd)}</b><span>${D.latest_month}</span><b>${pct(r.yoy)}</b><span>전년동월비</span>${r.streak_up>=3?`<span class="tag up">${r.streak_up}개월 연속 증가</span>`:''}${r.yoy!=null&&r.yoy_3m_avg!=null&&r.yoy>r.yoy_3m_avg&&r.yoy>0?'<span class="tag up">가속</span>':''}${r.yoy!=null&&r.yoy<0&&r.yoy_3m_avg!=null&&r.yoy<r.yoy_3m_avg?'<span class="tag dn">둔화</span>':''}</div>
     ${spark(r.series)}
     <div class="row"><span>전월비 ${pct(r.mom)}</span><span>3개월 평균 전년비 ${pct(r.yoy_3m_avg)}</span><span>상위국 ${r.top_countries.slice(0,3).map(c=>`${c.cnty} ${c.yoy>0?'+':''}${c.yoy}%`).join(' · ')}</span></div>
-    <div class="stocks">관련: ${Object.entries(r.stocks).map(([c,n])=>`<b>${n}</b>`).join(', ')}</div>
+    <div class="row"><span>수출단가 ${r.unit_price!=null?r.unit_price.toFixed(2)+'$/kg':'–'} (${pct(r.unit_price_yoy)})</span><span>관련사 영업이익률 ${r.opm_avg!=null?r.opm_avg.toFixed(1)+'%':'–'} (${pp(r.opm_chg_avg)})</span></div>
+    <div class="stocks">관련: ${Object.entries(r.stocks).map(([c,n])=>{const m=(r.stocks_margin||{})[c];return `<b>${n}</b>${m?` <span class="sub">${m.q} OPM ${m.opm.toFixed(1)}% ${m.opm_chg_pp!=null?`(${m.opm_chg_pp>0?'+':''}${m.opm_chg_pp.toFixed(1)}p)`:''}</span>`:''}`;}).join(', ')}</div>
   </div>`).join('');
+  }
+  sortSel.onchange = renderCards;
+  const spark = s => { const ks=Object.keys(s).slice(-24); const v=ks.map(k=>s[k]); const mn=Math.min(...v), mx=Math.max(...v); const W=300,H=56;
+    const pts=v.map((x,i)=>`${(i/(v.length-1))*W},${H-4-((x-mn)/((mx-mn)||1))*(H-8)}`).join(' ');
+    const last12=v.length-12; return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline fill="none" stroke="var(--mute)" stroke-width="1.5" points="${pts}"/><line x1="${(Math.max(0,last12)/(v.length-1))*W}" y1="0" x2="${(Math.max(0,last12)/(v.length-1))*W}" y2="${H}" stroke="var(--line)" stroke-dasharray="3 3"/></svg>`; };
+
+  renderCards();
   const months = Object.keys(D.items[0].series).slice(-13);
   document.getElementById('table').innerHTML = `<table><thead><tr><th>품목</th>${months.map(m=>`<th>${m.slice(2)}</th>`).join('')}</tr></thead><tbody>` +
     D.items.map(r=>`<tr><td>${r.name}</td>${months.map(m=>`<td>${r.series[m]!=null?(r.series[m]/1e8).toFixed(1):'–'}</td>`).join('')}</tr>`).join('') + '</tbody></table><p class="sub">단위: 억$</p>';

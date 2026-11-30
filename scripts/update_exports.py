@@ -46,12 +46,13 @@ def fetch(hs: str, cnty: str, bgn: str, end: str) -> dict[str, tuple[float, floa
     code = root.findtext(".//resultCode")
     if code != "00":
         raise RuntimeError(f"{code} {root.findtext('.//resultMsg')}")
-    out = {}
-    for it in root.iter("item"):
+    out: dict[str, tuple[float, float]] = {}
+    for it in root.iter("item"):  # HS 4단위 요청 시 6단위 세부품목 행이 여러 개 → 월별 합산
         y = (it.findtext("year") or "").strip()
         if not y or y == "총계":
             continue
-        out[y] = (float(it.findtext("expDlr") or 0), float(it.findtext("expWgt") or 0))
+        d, w = out.get(y, (0.0, 0.0))
+        out[y] = (d + float(it.findtext("expDlr") or 0), w + float(it.findtext("expWgt") or 0))
     return out
 
 
@@ -120,11 +121,14 @@ def main():
         sys.exit(1)
 
     series: dict[str, dict[str, float]] = {}  # hs → {YYYY.MM: $}
+    weight: dict[str, dict[str, float]] = {}  # hs → {YYYY.MM: kg}
     by_country: dict[str, dict[str, dict[str, float]]] = {}  # hs → cnty → {월: $}
     for (hs, c, _b, _e), r in results.items():
-        for m, (usd, _kg) in r.items():
+        for m, (usd, kg) in r.items():
             hs_s = series.setdefault(hs, {})
             hs_s[m] = hs_s.get(m, 0) + usd
+            hs_w = weight.setdefault(hs, {})
+            hs_w[m] = hs_w.get(m, 0) + kg
             c_s = by_country.setdefault(hs, {}).setdefault(c, {})
             c_s[m] = c_s.get(m, 0) + usd
 
@@ -166,8 +170,14 @@ def main():
             if cs.get(latest) and v is not None:
                 top.append((c, cs[latest], v))
         top.sort(key=lambda t: -t[1])
+        # 수출단가(달러/kg): 같은 품목 안에서 단가 상승 = 가격 전가력·믹스 개선(마진 대용치)
+        w = weight.get(it["hs"], {})
+        up = {m: s[m] / w[m] for m in s if w.get(m)}
+        price_yoy = yoy(up, latest) if latest in up else None
         rows.append({
             "hs": it["hs"], "name": it["name"], "stocks": it["stocks"],
+            "unit_price": round(up[latest], 3) if latest in up else None,
+            "unit_price_yoy": None if price_yoy is None else round(price_yoy, 1),
             "latest_usd": round(s[latest]), "yoy": None if yoy(s, latest) is None else round(yoy(s, latest), 1),
             "mom": None if mom(s, latest) is None else round(mom(s, latest), 1),
             "yoy_3m_avg": round(sum(yoys_ok) / len(yoys_ok), 1) if yoys_ok else None,
@@ -175,7 +185,33 @@ def main():
             "top_countries": [{"cnty": c, "usd": round(u), "yoy": round(v, 1)} for c, u, v in top[:5]],
             "series": {m: round(v) for m, v in sorted(s.items())},
         })
-    rows.sort(key=lambda r: -(r["yoy"] if r["yoy"] is not None else -999))
+    # 마진 결합: 관련 종목 영업이익률(최신 분기)·개선폭 평균, 종합 점수 = 네 지표 순위 평균
+    mp = os.path.join(ROOT, "data", "margins.json")
+    margins = json.load(open(mp, encoding="utf-8")) if os.path.exists(mp) else {}
+    for r in rows:
+        ms = {c: margins[c] for c in r["stocks"] if c in margins}
+        r["stocks_margin"] = {c: {"opm": m["opm"], "opm_chg_pp": m["opm_chg_pp"], "sales_yoy": m.get("sales_yoy"), "q": f"{m['year']}{m['quarter']}"} for c, m in ms.items()}
+        opms = [m["opm"] for m in ms.values()]
+        chgs = [m["opm_chg_pp"] for m in ms.values() if m["opm_chg_pp"] is not None]
+        r["opm_avg"] = round(sum(opms) / len(opms), 1) if opms else None
+        r["opm_chg_avg"] = round(sum(chgs) / len(chgs), 1) if chgs else None
+
+    def rank_avg(rows, keys):
+        ranks = {id(r): [] for r in rows}
+        for k in keys:
+            valid = [r for r in rows if r.get(k) is not None]
+            valid.sort(key=lambda r: r[k], reverse=True)
+            for i, r in enumerate(valid):
+                ranks[id(r)].append((i + 0.5) / len(valid))  # 0=최상
+        return {rid: (sum(v) / len(v) if v else None) for rid, v in ranks.items()}
+
+    sc = rank_avg(rows, ["yoy", "unit_price_yoy", "opm_avg", "opm_chg_avg"])
+    for r in rows:
+        v = sc[id(r)]
+        r["score"] = None if v is None else round((1 - v) * 100)  # 100=최상
+    rows.sort(key=lambda r: -(r["score"] if r["score"] is not None else -1))
+    for i, r in enumerate(rows):
+        r["rank"] = i + 1
 
     out = {"generated_at": dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).isoformat(timespec="minutes"),
            "latest_month": latest, "countries": countries, "source": "관세청 품목별 국가별 수출입실적(공공데이터포털), 주요 수출국 합산",
@@ -189,17 +225,12 @@ def main():
     tok, chat = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
     if tok and chat and latest and latest != prev_latest:
         from notify_telegram import send
-        up = [r for r in rows if r["yoy"] is not None and r["yoy"] > 0]
-        dn = [r for r in rows if r["yoy"] is not None and r["yoy"] <= 0]
-        L = [f"<b>📦 {latest} 품목별 수출 (관세청, 주요 {len(countries)}개국 합산)</b>"]
-        L.append("<b>증가</b>")
-        for r in up:
+        L = [f"<b>📦 {latest} 품목별 수출 종합 순위</b> (관세청 주요 {len(countries)}개국 합산 · 수출 증가율·수출단가·관련사 영업이익률·마진 개선 순위 평균)"]
+        f = lambda v, fmt="{:+.1f}%": "–" if v is None else fmt.format(v)
+        for r in rows:
             st_ = f" · {r['streak_up']}개월 연속↑" if r["streak_up"] >= 3 else ""
-            L.append(f"▲ {r['name']} {r['latest_usd']/1e8:,.0f}억$ 전년비 <b>{r['yoy']:+.1f}%</b> (3개월 평균 {r['yoy_3m_avg']:+.1f}%){st_}\n   관련: {', '.join(r['stocks'].values())}")
-        L.append("<b>감소</b>")
-        for r in dn:
-            L.append(f"▼ {r['name']} {r['latest_usd']/1e8:,.0f}억$ 전년비 <b>{r['yoy']:+.1f}%</b> (3개월 평균 {r['yoy_3m_avg']:+.1f}%)\n   관련: {', '.join(r['stocks'].values())}")
-        L.append("수출 증가가 곧 주가 상승을 뜻하지는 않음(이미 반영된 경우 多). 3개월 이상 연속 증가 + 가속(YoY > 3개월 평균)이면 업황 개선 신호로 참고.")
+            L.append(f"{r['rank']}. <b>{r['name']}</b> 점수 {r['score'] if r['score'] is not None else '–'} | 수출 {r['latest_usd']/1e8:,.0f}억$ 전년비 <b>{f(r['yoy'])}</b>{st_} | 단가 {f(r['unit_price_yoy'])} | OPM {f(r['opm_avg'], '{:.1f}%')} ({f(r['opm_chg_avg'], '{:+.1f}p')})\n   {', '.join(f'{n} {m['opm']:.1f}%' if (m := r['stocks_margin'].get(c)) else n for c, n in r['stocks'].items())}")
+        L.append("단가 = 달러/kg 전년비(가격 전가력). OPM = 최신 분기 영업이익률, 괄호는 전년동기 대비 %p. 수출·마진 지표는 업황 참고용이며 종합 점수는 백테스트로 검증되지 않았음.")
         msg = "\n".join(L)
         for chunk in [msg[i:i + 3900] for i in range(0, len(msg), 3900)]:
             send(chunk)
