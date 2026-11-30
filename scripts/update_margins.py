@@ -41,7 +41,16 @@ def fetch(corp_code: str, year: int, reprt: int) -> list[dict]:
     req = urllib.request.Request(URL + urllib.parse.urlencode(q), headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(req, timeout=30) as r:
         d = json.load(r)
-    return d.get("list", []) if d.get("status") == "000" else []
+    if d.get("status") != "000":
+        global _dbg
+        if _dbg < 3:
+            _dbg += 1
+            print(f"  fnlttSinglAcnt {corp_code} {year} {reprt}: {d.get('status')} {d.get('message')}", flush=True)
+        return []
+    return d.get("list", [])
+
+
+_dbg = 0
 
 
 def margin(rows: list[dict], fs: str) -> dict | None:
