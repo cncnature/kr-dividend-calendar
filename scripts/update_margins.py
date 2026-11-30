@@ -51,6 +51,7 @@ def fetch(corp_code: str, year: int, reprt: int) -> list[dict]:
 
 
 _dbg = 0
+_dbg2 = 0
 
 
 def margin(rows: list[dict], fs: str) -> dict | None:
@@ -92,6 +93,10 @@ def latest_margin(corp_code: str) -> dict | None:
         time.sleep(0.1)
         if not rows:
             continue
+        global _dbg2
+        if _dbg2 < 2:
+            _dbg2 += 1
+            print(f"  샘플 {corp_code} {y} {code}: " + " | ".join(f"{r.get('fs_div')}/{r.get('sj_div')}/{r.get('account_nm')}={r.get('thstrm_amt')}" for r in rows[:14]), flush=True)
         for fs in ("CFS", "OFS"):
             m = margin(rows, fs)
             if m:
