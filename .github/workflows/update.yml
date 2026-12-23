@@ -4,6 +4,10 @@ on:
   schedule:
     - cron: "10 22 * * *"   # 매일 07:10 KST (UTC 22:10) — DART 전일 공시·네이버 일봉 반영
   workflow_dispatch:
+    inputs:
+      full:
+        description: "1이면 DART 전 종목 배당공시 430일 전체 재수집"
+        default: ""
   push:
     branches: [main]
     paths: ["data/stocks.json", "scripts/**", "site/index.html"]
@@ -31,6 +35,13 @@ jobs:
           DART_API_KEY: ${{ secrets.DART_API_KEY }}
           DART_LOOKBACK_DAYS: "400"
         run: python scripts/update_dart.py
+      - name: DART 전 종목 배당결정 공시 수집 (일요일 또는 수동 full=1 이면 전체, 평일은 최근 10일)
+        env:
+          DART_API_KEY: ${{ secrets.DART_API_KEY }}
+          PYTHONUNBUFFERED: "1"
+        run: |
+          if [ "$(date -u +%u)" = "7" ] || [ "${{ github.event.inputs.full }}" = "1" ]; then export DART_ALL_FULL=1; fi
+          python scripts/update_dart_all.py
       - name: 배당락 전후 주가 통계 계산 (네이버 일봉)
         run: python scripts/update_prices.py
       - name: 캘린더 데이터 생성 (2027 + 향후 3년 예상)
@@ -44,7 +55,7 @@ jobs:
         run: |
           git config user.name "dividend-bot"
           git config user.email "bot@users.noreply.github.com"
-          for f in data/confirmed.json data/price_stats.json data/corp_codes.json site/data.json; do
+          for f in data/confirmed.json data/confirmed_all.json data/div_docs_cache.json data/last_close.json data/price_stats.json data/corp_codes.json site/data.json; do
             [ -f "$f" ] && git add "$f"
           done
           if git diff --cached --quiet; then echo "변경 없음"; else

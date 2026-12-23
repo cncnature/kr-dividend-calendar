@@ -66,7 +66,17 @@ def main():
     t = today.isoformat()
     nxt = H.next_trading_day(today).isoformat()
     d5 = H.next_trading_day(today, 5).isoformat()
-    ev = [e for e in data["events"] if e["confidence"] != "C" and e["ex_date"] >= t]
+    SM = {s["code"]: s for s in data["stocks"]}
+    for e in data["events"]:
+        s_ = SM.get(e["code"], {})
+        e["ex_stats"], e["ref_dividends"], e["auto"], e["yield"] = s_.get("ex_stats"), s_.get("ref_dividends", []), s_.get("auto", False), s_.get("yield")
+    # 자동 생성 종목은 수익률 기준(기본 3%) 이상만 알림, 블록당 최대 15종목(수익률 순)
+    min_y = float(os.environ.get("NOTIFY_MIN_YIELD", "3"))
+    ev = [e for e in data["events"] if e["confidence"] != "C" and e["ex_date"] >= t and (not e["auto"] or (e["yield"] or 0) >= min_y)]
+    ev.sort(key=lambda e: -(e["yield"] or 0))
+
+    def cap(lst, n=15):
+        return lst[:n], (f"\n   … 외 {len(lst) - n}종목 (사이트에서 수익률 순으로 확인)" if len(lst) > n else "")
 
     def dps_of(e):
         return e["dps"] if e["dps"] is not None else (e["ref_dividends"][0]["dps"] if e["ref_dividends"] else None)
@@ -92,14 +102,14 @@ def main():
                 f" (D-{round(s['avg_runup_days'])}부터), 회복 평균 {round(s['avg_recover_days']) if s['avg_recover_days'] is not None else '–'}거래일")
 
     blocks = []
-    buy_today = [e for e in ev if e["last_buy_date"] == t]
+    buy_today, more = cap([e for e in ev if e["last_buy_date"] == t])
     if buy_today:
         blocks.append("🛒 <b>오늘 마지막 매수일 — 15:30 장 마감까지 보유해야 배당</b>\n" +
-                      "\n".join(line(e, True) + f"\n   배당락 {e['ex_date'][5:]} · 기준일 {e['record_date'][5:]}" + stats_line(e) for e in buy_today))
-    buy_tmrw = [e for e in ev if e["last_buy_date"] == nxt]
+                      "\n".join(line(e, True) + f"\n   배당락 {e['ex_date'][5:]} · 기준일 {e['record_date'][5:]}" + stats_line(e) for e in buy_today) + more)
+    buy_tmrw, more = cap([e for e in ev if e["last_buy_date"] == nxt])
     if buy_tmrw:
-        blocks.append("⏰ <b>내일이 마지막 매수일</b>\n" + "\n".join(line(e, True) for e in buy_tmrw))
-    ex_today = [e for e in ev if e["ex_date"] == t]
+        blocks.append("⏰ <b>내일이 마지막 매수일</b>\n" + "\n".join(line(e, True) for e in buy_tmrw) + more)
+    ex_today, more_ex = cap([e for e in ev if e["ex_date"] == t])
     if ex_today:
         rows = []
         for e in ex_today:
@@ -114,7 +124,7 @@ def main():
                             + ("과거엔 배당금보다 덜 빠짐: 시초가 매도도 유리했음" if s["avg_ex_day_pct"] > theory else "과거엔 배당금 이상 빠짐: 회복까지 보유 고려")
                             + f" (n={s['n']})")
             rows.append(line(e) + "\n   오늘 팔아도 배당은 받습니다." + hint)
-        blocks.append("📉 <b>오늘 배당락일</b>\n" + "\n".join(rows))
+        blocks.append("📉 <b>오늘 배당락일</b>\n" + "\n".join(rows) + more_ex)
     # 상승 구간 진입: 과거 평균 저점 시점 ±2거래일
     entry = []
     for e in ev:
@@ -130,14 +140,14 @@ def main():
     if entry:
         blocks.append("📈 <b>과거 패턴상 '배당락 전 상승' 시작 구간</b> (선취매 검토)\n" +
                       "\n".join(line(e, True) + f"\n   과거 {e['ex_stats']['n']}회 평균 D-{n}부터 {pct(e['ex_stats']['avg_runup_pct'])} 상승 · 마지막 매수 {e['last_buy_date'][5:]}" for e, n in entry))
-    pre5 = [e for e in ev if nxt < e["last_buy_date"] <= d5]
+    pre5, more = cap([e for e in ev if nxt < e["last_buy_date"] <= d5])
     if pre5:
-        blocks.append("📅 <b>5거래일 내 마지막 매수일</b>\n" + "\n".join(line(e) + f" · {e['last_buy_date'][5:]}" for e in pre5))
+        blocks.append("📅 <b>5거래일 내 마지막 매수일</b>\n" + "\n".join(line(e) + f" · {e['last_buy_date'][5:]}" for e in pre5) + more)
     if today.weekday() == 0:
         two = (today + dt.timedelta(days=14)).isoformat()
-        wk = [e for e in ev if t <= e["last_buy_date"] <= two]
+        wk, more = cap([e for e in ev if t <= e["last_buy_date"] <= two], 20)
         if wk:
-            blocks.append("🗓 <b>2주 내 일정</b>\n" + "\n".join(f"{e['last_buy_date'][5:]} 매수마감 → {e['ex_date'][5:]} 배당락 · {line(e)}" for e in wk))
+            blocks.append("🗓 <b>2주 내 일정</b>\n" + "\n".join(f"{e['last_buy_date'][5:]} 매수마감 → {e['ex_date'][5:]} 배당락 · {line(e)}" for e in sorted(wk, key=lambda e: e["last_buy_date"])) + more)
 
     if not blocks:
         print("오늘 알림 없음")

@@ -22,6 +22,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 import holidays as H  # noqa: E402
+from stocks_auto import confirmed_merged, load_all_stocks  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 YEARS = [int(y) for y in os.environ.get("CAL_YEARS", "2026,2027,2028,2029,2030").split(",")]
@@ -57,9 +58,12 @@ def rule_dates(rule: dict, year: int) -> list[dt.date]:
 def period_label(stock: dict, record: dt.date) -> str:
     """기준일 → 귀속 기간 라벨 (예: 2027-1Q, 2026-결산)."""
     m = record.month
+    rule = stock["rule"]
+    if rule.get("labels"):  # 자동 생성 종목: 월별 귀속 라벨 보존
+        lab = rule["labels"].get(str(m), "결산")
+        return f"{record.year - 1 if (lab == '결산' and m <= 6) else record.year}-{lab}"
     if stock["freq"] == "연":
         return f"{record.year - 1 if m <= 6 else record.year}-결산"
-    rule = stock["rule"]
     months = rule.get("months") or [x[0] for x in rule["dates"]]
     idx = sorted(months).index(m)
     if rule["type"] == "eom" and 12 in months:  # 3·6·9·12 형
@@ -69,13 +73,19 @@ def period_label(stock: dict, record: dt.date) -> str:
 
 
 def main():
-    stocks = load("data/stocks.json", {})["stocks"]
-    confirmed = load("data/confirmed.json", {})   # {code: [{record_date, dps, period, source, pay_date}]}
+    stocks = load_all_stocks()                     # 시드 20종목 + DART 전 종목 자동 생성
+    confirmed = confirmed_merged()                 # {code: [{record_date, dps, period, source, pay_date}]}
     pstats = load("data/price_stats.json", {})    # {code: {ex_date: {...}}}
+    last_close = load("data/last_close.json", {}) # {code: {"close": float, "date": "YYYY-MM-DD"}}
+    today = dt.date.today()
 
     events = []
+    stock_rows = []
     for st in stocks:
         code = st["code"]
+        # 시드 종목이라도 확정 공시가 1건 이상이면 '불확실(C)'을 B로 올린다
+        if st["confidence"] == "C" and confirmed.get(code):
+            st = st | {"confidence": "B"}
         conf_map = {c["record_date"]: c for c in confirmed.get(code, [])}
         # 참고 배당액: 공시 확정분 + 시드 합쳐 최신순
         divs = sorted({d["record_date"]: d for d in st.get("dividends", []) + confirmed.get(code, [])}.values(),
@@ -100,6 +110,13 @@ def main():
                 "win_rate": round(len(wins) / len(hist) * 100) if hist else None,
                 "high_win": len(hist) >= 4 and len(wins) / len(hist) >= 0.75,
             }
+        # 최근 12개월 배당금 합계 → 배당수익률(최근 종가 기준)
+        ttm = sum((d.get("dps") or 0) for d in divs if d["record_date"] >= (today - dt.timedelta(days=365)).isoformat())
+        lc = last_close.get(code) or {}
+        yld = round(ttm / lc["close"] * 100, 2) if lc.get("close") and ttm else None
+        stock_rows.append({"code": code, "name": st["name"], "market": st["market"], "freq": st["freq"], "confidence": st["confidence"],
+                           "auto": bool(st.get("auto")), "note": st.get("note", ""), "ttm_dps": ttm or None, "last_close": lc.get("close"),
+                           "yield": yld, "ref_dividends": divs[:8], "ex_stats": summary, "ex_history": recent, "win": summary})
         for year in YEARS:
             # 규칙으로 산출한 기준일을 귀속기간(period)별로 모으고, 같은 기간에 DART 확정 공시가 있으면 그 날짜로 교체
             by_period = {}
@@ -122,10 +139,7 @@ def main():
                     "source": c.get("source") if c else None,
                     "holiday_official": H.is_official(rec.year),
                     "confidence": st["confidence"],
-                    "note": st.get("note", ""),
-                    "ref_dividends": divs[:4],
-                    "ex_stats": summary,
-                    "ex_history": recent,
+                    "yield": yld,
                 }
                 events.append(ev)
     events.sort(key=lambda e: (e["ex_date"], e["code"]))
@@ -136,13 +150,12 @@ def main():
         "holidays": {str(y): H.holidays(y) for y in YEARS},
         "holiday_official_years": [y for y in YEARS if H.is_official(y)],
         "events": events,
-        "stocks": [{"code": s["code"], "name": s["name"], "freq": s["freq"], "confidence": s["confidence"],
-                    "win": next((e["ex_stats"] for e in events if e["code"] == s["code"] and e["ex_stats"]), None)} for s in stocks],
+        "stocks": stock_rows,  # 종목별 참고 배당액·배당락 통계·수익률 (이벤트는 code로 참조)
     }
     os.makedirs(os.path.join(ROOT, "site"), exist_ok=True)
     with open(os.path.join(ROOT, "site", "data.json"), "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)
-    print(f"events: {len(events)}  years: {YEARS}")
+    print(f"stocks: {len(stock_rows)} (auto {sum(1 for s in stock_rows if s['auto'])})  events: {len(events)}  years: {YEARS}")
 
 
 if __name__ == "__main__":

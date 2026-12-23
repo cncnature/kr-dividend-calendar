@@ -112,7 +112,11 @@ footer{font-size:12px;color:var(--mute);line-height:1.6}
     <div class="tabs" id="years" role="tablist"></div>
     <div class="tabs months-tabs" id="mtabs" role="tablist"></div>
     <select id="stock"><option value="">전체 종목</option></select>
+    <input id="q" type="search" placeholder="종목명·코드 검색" style="min-width:150px">
+    <select id="freq"><option value="">모든 배당주기</option><option value="분기">분기배당</option><option value="반기">반기배당</option><option value="연">연 1회</option></select>
+    <label title="최근 12개월 배당금 ÷ 최근 종가">수익률 ≥ <input id="miny" type="number" min="0" step="0.5" value="0" style="width:60px"> %</label>
     <label><input type="checkbox" id="onlyA" checked> 패턴 불확실(C) 종목 숨기기</label>
+    <span class="sub" id="count"></span>
     <span class="badge" id="holbadge"></span>
   </div>
   <div class="legend">
@@ -125,11 +129,12 @@ footer{font-size:12px;color:var(--mute);line-height:1.6}
   </div>
 
   <section class="panel" id="detail" hidden></section>
+  <p class="note" id="scope"></p>
 
   <section class="months" id="months"></section>
 
   <section class="panel">
-    <h3>다가오는 일정 <span class="sub">(오늘 이후 20건)</span></h3>
+    <h3>다가오는 일정 <span class="sub">(오늘 이후 30건 · 같은 날은 수익률 순)</span></h3>
     <div class="upcoming" id="upcoming"></div>
   </section>
 
@@ -148,18 +153,26 @@ footer{font-size:12px;color:var(--mute);line-height:1.6}
   try { DATA = await (await fetch('data.json')).json(); }
   catch(e){ el('months').innerHTML = '<p class="note">data.json을 불러오지 못했습니다. scripts/build.py를 실행해 site/data.json을 생성하세요.</p>'; return; }
 
+  const SM = {}; DATA.stocks.forEach(s => SM[s.code] = s);
+  DATA.events.forEach(e => { const s = SM[e.code] || {}; e.ex_stats = s.ex_stats || null; e.ref_dividends = s.ref_dividends || []; e.ex_history = s.ex_history || []; e.auto = !!s.auto; e.note = s.note || ''; e.yield = s.yield; });
   const today = new Date(); const tISO = today.toISOString().slice(0,10);
   el('gen').textContent = '데이터 생성 ' + DATA.generated_at.slice(0,16).replace('T',' ') + ' KST';
+  const nAuto = DATA.stocks.filter(s=>s.auto).length;
+  el('scope').textContent = nAuto ? `종목 범위: 수동 검증 ${DATA.stocks.length-nAuto}종목 + 최근 15개월 DART '현금·현물배당결정' 공시가 있는 상장사 ${nAuto}종목(자동, 직전 공시와 같은 월·일로 예상). 배당수익률 = 최근 12개월 배당금 ÷ 최근 종가.` : '';
   let year = DATA.years.includes(today.getFullYear()) ? today.getFullYear() : DATA.years[0]; // 접속 시 항상 올해부터
-  let stockFilter = ''; let hideC = true; let selected = null;
+  let stockFilter = ''; let hideC = true; let selected = null; let q = ''; let freqF = ''; let minY = 0;
   let month = year===today.getFullYear() ? today.getMonth()+1 : 1; // 1~12, 0=연간 전체
-  try { const s = JSON.parse(localStorage.getItem('divcal')||'{}');  if (s.stock!==undefined) stockFilter = s.stock; if (s.hideC!==undefined) hideC = s.hideC; } catch(e){}
+  try { const s = JSON.parse(localStorage.getItem('divcal')||'{}');  if (s.stock!==undefined) stockFilter = s.stock; if (s.hideC!==undefined) hideC = s.hideC; if (s.freq!==undefined) freqF = s.freq; if (s.minY!==undefined) minY = s.minY; } catch(e){}
+  el('freq').value = freqF; el('miny').value = minY;
+  el('q').oninput = e => { q = e.target.value.trim().toLowerCase(); render(); };
+  el('freq').onchange = e => { freqF = e.target.value; save(); render(); };
+  el('miny').onchange = e => { minY = +e.target.value || 0; save(); render(); };
   el('onlyA').checked = hideC;
-  const save = () => { try { localStorage.setItem('divcal', JSON.stringify({year, month, stock:stockFilter, hideC})); } catch(e){} };
+  const save = () => { try { localStorage.setItem('divcal', JSON.stringify({year, month, stock:stockFilter, hideC, freq:freqF, minY})); } catch(e){} };
 
   DATA.years.forEach(y => { const b = document.createElement('button'); b.textContent = y; b.setAttribute('role','tab'); b.onclick = () => { year = y; month = y===today.getFullYear() ? today.getMonth()+1 : 1; save(); render(); }; el('years').appendChild(b); });
   [0,1,2,3,4,5,6,7,8,9,10,11,12].forEach(m => { const b = document.createElement('button'); b.textContent = m===0 ? '연간' : m+'월'; b.dataset.m = m; b.setAttribute('role','tab'); b.onclick = () => { month = m; save(); render(); }; el('mtabs').appendChild(b); });
-  DATA.stocks.forEach(s => { const o = document.createElement('option'); o.value = s.code; o.textContent = `${s.win&&s.win.high_win?'🏅 ':''}${s.name} (${s.freq}, ${s.confidence}${s.win&&s.win.win_rate!=null?`, 승률 ${s.win.win_rate}%`:''})`; el('stock').appendChild(o); });
+  [...DATA.stocks].sort((a,b)=>(b.yield??-1)-(a.yield??-1)).forEach(s => { const o = document.createElement('option'); o.value = s.code; o.textContent = `${s.win&&s.win.high_win?'🏅 ':''}${s.name} (${s.freq}${s.yield!=null?`, ${s.yield}%`:''}${s.win&&s.win.win_rate!=null?`, 승률 ${s.win.win_rate}%`:''})`; el('stock').appendChild(o); });
   el('stock').value = stockFilter;
   el('stock').onchange = e => { stockFilter = e.target.value; save(); render(); };
   el('onlyA').onchange = e => { hideC = e.target.checked; save(); render(); };
@@ -168,7 +181,9 @@ footer{font-size:12px;color:var(--mute);line-height:1.6}
   const pct = v => v==null ? '–' : `<span class="${v<0?'neg':'pos'}">${v>0?'+':''}${v.toFixed(2)}%</span>`;
   const won = v => v==null ? '미정' : v.toLocaleString('ko-KR') + '원';
   const badge = s => `<span class="badge ${s==='확정'?'ok':s.includes('불확실')?'warn':''}">${s}</span>`;
-  const visible = () => DATA.events.filter(e => (!stockFilter || e.code===stockFilter) && (!hideC || e.confidence!=='C'));
+  const match = e => (!stockFilter || e.code===stockFilter) && (!hideC || e.confidence!=='C') && (!freqF || e.freq===freqF) && (!minY || (e.yield!=null && e.yield>=minY)) && (!q || e.name.toLowerCase().includes(q) || e.code.includes(q));
+  const visible = () => DATA.events.filter(match);
+  const byYield = (a,b) => (b.yield??-1)-(a.yield??-1);
 
   function render(){
     [...el('years').children].forEach(b => b.setAttribute('aria-selected', String(+b.textContent===year)));
@@ -198,11 +213,11 @@ footer{font-size:12px;color:var(--mute);line-height:1.6}
       for (let d=1; d<=days; d++){
         const iso = `${year}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
         const dow = (offset + d - 1) % 7; const we = dow>=5; const hol = hols[iso];
-        const items = (byDay[iso]||[]).sort((a,b)=> ({ex:0,buy:1,rec:2})[a.cls]-({ex:0,buy:1,rec:2})[b.cls]);
+        const items = (byDay[iso]||[]).sort((a,b)=> (({ex:0,buy:1,rec:2})[a.cls]-({ex:0,buy:1,rec:2})[b.cls]) || byYield(a.e,b.e));
         const maxChips = month ? 5 : 3;
         const shown = items.slice(0,maxChips);
         html += `<div class="day${we?' we':''}${hol?' hol':''}${iso===tISO?' today':''}"><div class="n"><span>${d}</span>${hol?`<span class="h" title="${hol}">${hol}</span>`:''}</div>`;
-        html += shown.map(x => `<button class="chip ${x.cls}${x.e.ex_stats&&x.e.ex_stats.high_win?' hw':''}" data-id="${x.e.code}|${x.e.record_date}" title="${x.e.name} ${x.label} (${x.e.status})${x.e.ex_stats&&x.e.ex_stats.win_rate!=null?` · 배당 승률 ${x.e.ex_stats.win_rate}% (${x.e.ex_stats.win_k}/${x.e.ex_stats.win_n})`:''}">${x.label==='배당락'?'▼':x.label==='매수마감'?'🛒':'📋'} ${x.e.name}</button>`).join('');
+        html += shown.map(x => `<button class="chip ${x.cls}${x.e.ex_stats&&x.e.ex_stats.high_win?' hw':''}" data-id="${x.e.code}|${x.e.record_date}" title="${x.e.name} ${x.label} (${x.e.status})${x.e.ex_stats&&x.e.ex_stats.win_rate!=null?` · 배당 승률 ${x.e.ex_stats.win_rate}% (${x.e.ex_stats.win_k}/${x.e.ex_stats.win_n})`:''}">${x.label==='배당락'?'▼':x.label==='매수마감'?'🛒':'📋'} ${x.e.name}${x.e.yield!=null?` <small>${x.e.yield}%</small>`:''}</button>`).join('');
         if (items.length>maxChips) html += `<button class="chip more" data-day="${iso}">+${items.length-maxChips}건 더</button>`;
         html += '</div>';
       }
@@ -212,20 +227,21 @@ footer{font-size:12px;color:var(--mute);line-height:1.6}
     el('months').querySelectorAll('.chip[data-id]').forEach(b => b.onclick = () => showDetail(b.dataset.id));
     el('months').querySelectorAll('.chip[data-day]').forEach(b => b.onclick = () => showDay(b.dataset.day));
     renderUpcoming();
+    const vis = visible(); el('count').textContent = `${new Set(vis.map(e=>e.code)).size}종목 (전체 ${DATA.stocks.length})`;
     if (selected) showDetail(selected, false);
     else if (!month && year===today.getFullYear() && !render.scrolled){ render.scrolled=true; const cur=el(`m-${year}-${today.getMonth()+1}`); if (cur) cur.scrollIntoView({block:'start'}); }
   }
 
   function renderUpcoming(){
-    const list = visible().filter(e => e.last_buy_date >= tISO).sort((a,b)=>a.last_buy_date.localeCompare(b.last_buy_date)).slice(0,20);
-    el('upcoming').innerHTML = list.map(e => `<button data-id="${e.code}|${e.record_date}"><span class="d">${e.last_buy_date}</span><span>${e.ex_stats&&e.ex_stats.high_win?'🏅 ':''}${e.name} <span class="sub">${e.period}</span> · 매수마감 ${fmt(e.last_buy_date)} → 배당락 ${fmt(e.ex_date)} · ${e.ref_dividends[0]?'직전 '+won(e.ref_dividends[0].dps):'배당액 미공시'}</span>${badge(e.status)}</button>`).join('') || '<p class="note">표시할 일정이 없습니다.</p>';
+    const list = visible().filter(e => e.last_buy_date >= tISO).sort((a,b)=>a.last_buy_date.localeCompare(b.last_buy_date) || byYield(a,b)).slice(0,30);
+    el('upcoming').innerHTML = list.map(e => `<button data-id="${e.code}|${e.record_date}"><span class="d">${e.last_buy_date}</span><span>${e.ex_stats&&e.ex_stats.high_win?'🏅 ':''}${e.name}${e.yield!=null?` <b>${e.yield}%</b>`:''} <span class="sub">${e.period}</span> · 매수마감 ${fmt(e.last_buy_date)} → 배당락 ${fmt(e.ex_date)} · ${e.ref_dividends[0]?'직전 '+won(e.ref_dividends[0].dps):'배당액 미공시'}</span>${badge(e.status)}</button>`).join('') || '<p class="note">표시할 일정이 없습니다.</p>';
     el('upcoming').querySelectorAll('button').forEach(b => b.onclick = () => { const e = DATA.events.find(x => `${x.code}|${x.record_date}`===b.dataset.id); if (e && month){ const [y,m]=e.ex_date.split('-').map(Number); if (y!==year||m!==month){ year=y; month=m; selected=b.dataset.id; save(); render(); } } showDetail(b.dataset.id); el('detail').scrollIntoView({behavior:'smooth'}); });
   }
 
   function showDay(iso){
-    const items = visible().filter(e => [e.last_buy_date,e.ex_date,e.record_date].includes(iso));
+    const items = visible().filter(e => [e.last_buy_date,e.ex_date,e.record_date].includes(iso)).sort(byYield);
     el('detail').hidden = false;
-    el('detail').innerHTML = `<h3>${iso} 일정</h3><div class="upcoming">` + items.map(e => `<button data-id="${e.code}|${e.record_date}"><span class="d">${e.name}</span><span>${e.period} · 매수마감 ${fmt(e.last_buy_date)} / 배당락 ${fmt(e.ex_date)} / 기준일 ${fmt(e.record_date)}</span>${badge(e.status)}</button>`).join('') + '</div>';
+    el('detail').innerHTML = `<h3>${iso} 일정 <span class="sub">${items.length}종목 · 수익률 순</span></h3><div class="upcoming">` + items.map(e => `<button data-id="${e.code}|${e.record_date}"><span class="d">${e.name}${e.yield!=null?` <b>${e.yield}%</b>`:''}</span><span>${e.period} · 매수마감 ${fmt(e.last_buy_date)} / 배당락 ${fmt(e.ex_date)} / 기준일 ${fmt(e.record_date)}</span>${badge(e.status)}</button>`).join('') + '</div>';
     el('detail').querySelectorAll('button').forEach(b => b.onclick = () => showDetail(b.dataset.id));
   }
 
@@ -248,7 +264,7 @@ footer{font-size:12px;color:var(--mute);line-height:1.6}
       : '<p class="note">배당락 전후 주가 통계는 GitHub Actions에서 네이버 일봉을 받아 계산합니다(update_prices.py). 첫 실행 후 표시됩니다.</p>';
     el('detail').hidden = false;
     el('detail').innerHTML = `
-      <h3>${e.name} <span class="sub">${e.code} · ${e.period} · ${e.freq}배당</span> ${badge(e.status)}${s&&s.win_rate!=null?` <span class="badge${s.high_win?' gold':''}">${s.high_win?'🏅 ':''}배당 승률 ${s.win_rate}% (${s.win_k}/${s.win_n})</span>`:''}</h3>
+      <h3>${e.name} <span class="sub">${e.code} · ${e.period} · ${e.freq}배당${e.yield!=null?` · 수익률 ${e.yield}%`:''}</span> ${badge(e.status)}${e.auto?' <span class="badge">DART 자동</span>':''}${s&&s.win_rate!=null?` <span class="badge${s.high_win?' gold':''}">${s.high_win?'🏅 ':''}배당 승률 ${s.win_rate}% (${s.win_k}/${s.win_n})</span>`:''}</h3>
       <div class="kv">
         <div class="buy"><b>${e.last_buy_date}</b><span>마지막 매수일 (장 마감까지 보유)</span></div>
         <div class="ex"><b>${e.ex_date}</b><span>배당락일</span></div>

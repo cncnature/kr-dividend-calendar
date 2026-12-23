@@ -83,8 +83,15 @@ def parse_doc(rcept_no: str) -> dict:
         return m.group(1).strip() if m else None
 
     dps = grab(r"1주당\s*배당금\s*\(?원?\)?\s*보통주식\s*([\d,]+)") or grab(r"보통주식\s*1주당\s*배당금[^\d]*([\d,]+)")
-    rec = grab(r"배당기준일\s*(\d{4}-\d{2}-\d{2})")
-    pay = grab(r"배당금\s*지급\s*예정일자\s*(\d{4}-\d{2}-\d{2})")
+    def kdate(label):
+        v = grab(label + r"\s*(\d{4}-\d{2}-\d{2})")
+        if v:
+            return v
+        m = re.search(label + r"\s*(\d{4})\s*[.년]\s*(\d{1,2})\s*[.월]\s*(\d{1,2})", txt)
+        return f"{m.group(1)}-{int(m.group(2)):02d}-{int(m.group(3)):02d}" if m else None
+
+    rec = kdate(r"배당기준일")
+    pay = kdate(r"배당금\s*지급\s*예정일자")
     kind = grab(r"배당종류\s*([가-힣]+배당)")
     return {"dps": int(dps.replace(",", "")) if dps else None, "record_date": rec, "pay_date": pay, "kind": kind}
 

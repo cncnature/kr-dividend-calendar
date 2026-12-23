@@ -79,43 +79,55 @@ def compute(series: list[tuple[dt.date, float]], ex_date: dt.date, dps: float | 
 
 
 def main():
-    with open(os.path.join(ROOT, "data", "stocks.json"), encoding="utf-8") as f:
-        stocks = json.load(f)["stocks"]
-    confirmed = {}
-    cp = os.path.join(ROOT, "data", "confirmed.json")
-    if os.path.exists(cp):
-        confirmed = json.load(open(cp, encoding="utf-8"))
+    sys.path.insert(0, os.path.dirname(__file__))
+    from concurrent.futures import ThreadPoolExecutor
+    from build import derive
+    from stocks_auto import confirmed_merged, load_all_stocks
+
+    stocks = load_all_stocks()
+    confirmed = confirmed_merged()
     sp = os.path.join(ROOT, "data", "price_stats.json")
     stats = json.load(open(sp, encoding="utf-8")) if os.path.exists(sp) else {}
-
-    sys.path.insert(0, os.path.dirname(__file__))
-    import holidays as H
-    from build import derive
-
+    lp = os.path.join(ROOT, "data", "last_close.json")
+    last = json.load(open(lp, encoding="utf-8")) if os.path.exists(lp) else {}
     today = dt.date.today()
+
+    jobs = []
     for st in stocks:
         code = st["code"]
-        # 배당락일 후보: 시드 history + 시드/확정 배당금의 기준일에서 역산
         ex_dates: dict[str, float | None] = {e: None for e in st.get("history_ex_dates", [])}
         for d in st.get("dividends", []) + confirmed.get(code, []):
             ex = derive(dt.date.fromisoformat(d["record_date"]))["ex_date"]
             ex_dates[ex] = d.get("dps")
         todo = [e for e in ex_dates if dt.date.fromisoformat(e) < today and e not in stats.get(code, {})]
-        if not todo:
-            continue
+        stale = last.get(code, {}).get("date", "") < (today - dt.timedelta(days=1)).isoformat()
+        if todo or stale:
+            jobs.append((st, todo, ex_dates))
+
+    def work(job):
+        st, todo, ex_dates = job
         try:
-            series = fetch_daily(code)
+            series = fetch_daily(st["code"], count=800 if todo else 5)
         except Exception as exc:  # noqa: BLE001
-            print(f"[{code}] fetch failed: {exc}")
-            continue
-        for e in todo:
-            res = compute(series, dt.date.fromisoformat(e), ex_dates[e])
-            if res:
-                stats.setdefault(code, {})[e] = res
-                print(f"[{code} {st['name']}] {e} 배당락 {res['ex_day_pct']}% / 상승시작 D-{res['runup_days']} ({res['runup_pct']}%) / 회복 {res['recover_days']}일")
-        time.sleep(0.5)
-    with open(sp, "w", encoding="utf-8") as f:
-        json.dump(stats, f, ensure_ascii=False, indent=1)
+            return st, todo, ex_dates, None, str(exc)[:60]
+        return st, todo, ex_dates, series, None
+
+    n_stats = 0
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        for st, todo, ex_dates, series, err in ex.map(work, jobs):
+            code = st["code"]
+            if not series:
+                print(f"[{code}] fetch failed: {err}")
+                continue
+            last[code] = {"close": series[-1][1], "date": series[-1][0].isoformat()}
+            for e in todo:
+                res = compute(series, dt.date.fromisoformat(e), ex_dates[e])
+                if res:
+                    stats.setdefault(code, {})[e] = res
+                    n_stats += 1
+    print(f"종목 {len(stocks)}개 중 조회 {len(jobs)}개, 새 배당락 통계 {n_stats}건")
+    json.dump(stats, open(sp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    json.dump(last, open(lp, "w", encoding="utf-8"), ensure_ascii=False)
 
 
 if __name__ == "__main__":
