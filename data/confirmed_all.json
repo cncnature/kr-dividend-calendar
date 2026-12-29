@@ -22979,10 +22979,10 @@
     "dps": 150,
     "pay_date": null,
     "kind": "현금배당",
-    "source": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261221900161",
-    "rcept_no": "20261221900161",
-    "disclosed": "20261221",
-    "report": "현금ㆍ현물배당결정"
+    "source": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261228900355",
+    "rcept_no": "20261228900355",
+    "disclosed": "20261228",
+    "report": "[기재정정]현금ㆍ현물배당결정"
    },
    {
     "period": "2025-결산",
@@ -24122,10 +24122,10 @@
     "dps": 100,
     "pay_date": null,
     "kind": "현금배당",
-    "source": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261208900380",
-    "rcept_no": "20261208900380",
-    "disclosed": "20261208",
-    "report": "현금ㆍ현물배당결정"
+    "source": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261228900754",
+    "rcept_no": "20261228900754",
+    "disclosed": "20261228",
+    "report": "[기재정정]현금ㆍ현물배당결정"
    },
    {
     "period": "2025-결산",
