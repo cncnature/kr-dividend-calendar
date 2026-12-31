@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-30T11:42:58+09:00",
+ "generated_at": "2026-12-31T11:37:35+09:00",
  "years": [
   2026,
   2027,
@@ -1432,7 +1432,7 @@
    "status": "확정",
    "dps": 460,
    "pay_date": null,
-   "source": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260227800271",
+   "source": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260204800001",
    "holiday_official": true,
    "confidence": "B",
    "yield": 2.06
@@ -7467,7 +7467,7 @@
    "status": "확정",
    "dps": 150,
    "pay_date": "2026-05-29",
-   "source": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260518800521",
+   "source": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260430800627",
    "holiday_official": true,
    "confidence": "B",
    "yield": 3.31
@@ -11496,7 +11496,7 @@
    "status": "확정",
    "dps": 150,
    "pay_date": "2026-11-25",
-   "source": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261026800296",
+   "source": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261110800452",
    "holiday_official": true,
    "confidence": "B",
    "yield": 3.31
@@ -19758,7 +19758,7 @@
    "status": "확정",
    "dps": 300,
    "pay_date": null,
-   "source": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261221900459",
+   "source": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261230900634",
    "holiday_official": true,
    "confidence": "B",
    "yield": 1.14
@@ -22410,7 +22410,7 @@
    "status": "확정",
    "dps": 71,
    "pay_date": null,
-   "source": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261214900401",
+   "source": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261231900164",
    "holiday_official": true,
    "confidence": "B",
    "yield": 25.57
@@ -133444,10 +133444,10 @@
      "record_date": "2026-02-27",
      "dps": 460,
      "pay_date": null,
-     "source": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260227800271",
-     "rcept_no": "20260227800271",
-     "disclosed": "20260227",
-     "report": "[기재정정]현금ㆍ현물배당결정              "
+     "source": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260204800001",
+     "rcept_no": "20260204800001",
+     "disclosed": "20260204",
+     "report": "현금ㆍ현물배당결정              "
     }
    ],
    "ex_stats": {
@@ -133630,10 +133630,10 @@
      "record_date": "2026-11-10",
      "dps": 150,
      "pay_date": "2026-11-25",
-     "source": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261026800296",
-     "rcept_no": "20261026800296",
-     "disclosed": "20261026",
-     "report": "현금ㆍ현물배당결정              "
+     "source": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261110800452",
+     "rcept_no": "20261110800452",
+     "disclosed": "20261110",
+     "report": "[기재정정]현금ㆍ현물배당결정              "
     },
     {
      "period": "2026-2Q",
@@ -133650,10 +133650,10 @@
      "record_date": "2026-05-15",
      "dps": 150,
      "pay_date": "2026-05-29",
-     "source": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260518800521",
-     "rcept_no": "20260518800521",
-     "disclosed": "20260518",
-     "report": "[기재정정]현금ㆍ현물배당결정              "
+     "source": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260430800627",
+     "rcept_no": "20260430800627",
+     "disclosed": "20260430",
+     "report": "현금ㆍ현물배당결정              "
     }
    ],
    "ex_stats": {
@@ -137969,10 +137969,10 @@
      "record_date": "2026-12-31",
      "dps": 71,
      "pay_date": null,
-     "source": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261214900401",
-     "rcept_no": "20261214900401",
-     "disclosed": "20261214",
-     "report": "현금ㆍ현물배당결정"
+     "source": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261231900164",
+     "rcept_no": "20261231900164",
+     "disclosed": "20261231",
+     "report": "[기재정정]현금ㆍ현물배당결정"
     },
     {
      "period": "2025-결산",
@@ -138781,10 +138781,10 @@
      "record_date": "2026-12-31",
      "dps": 300,
      "pay_date": null,
-     "source": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261221900459",
-     "rcept_no": "20261221900459",
-     "disclosed": "20261221",
-     "report": "현금ㆍ현물배당결정"
+     "source": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261230900634",
+     "rcept_no": "20261230900634",
+     "disclosed": "20261230",
+     "report": "[기재정정]현금ㆍ현물배당결정"
     },
     {
      "period": "2025-결산",
